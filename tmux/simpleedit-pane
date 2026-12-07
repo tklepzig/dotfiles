@@ -1,0 +1,53 @@
+#!/usr/bin/env zsh
+# Placeholder pane for a SimpleEdit window: switches to that window on start and on enter.
+
+repo=$(git rev-parse --show-toplevel 2>/dev/null) || repo=$PWD
+wanted="SimpleEdit — ${${repo:t}%.git}"
+
+open_windows=$(osascript <<'EOF' 2>/dev/null
+tell application "System Events"
+  if not (exists process "SimpleEdit") then return ""
+  set AppleScript's text item delimiters to linefeed
+  return (name of every window of process "SimpleEdit") as text
+end tell
+EOF
+)
+
+window=$wanted
+if [[ -n $open_windows ]] && ! print -r -- "$open_windows" | grep -qxF -- "$wanted"; then
+  window=$(print -r -- "$open_windows" | fzf --prompt="SimpleEdit window for ${repo:t}> " --height=100% --reverse) || exit 0
+fi
+
+tmux set -p -t "$TMUX_PANE" @simpleeditRepo "$repo"
+
+switch_to_simpleedit() {
+  # SimpleEdit offers no way to pick a project from outside, so raise its window by title (needs Accessibility)
+  if ! osascript - "$window" <<'EOF' &>/dev/null
+on run argv
+  tell application "System Events" to tell process "SimpleEdit"
+    perform action "AXRaise" of (first window whose name is (item 1 of argv))
+  end tell
+end run
+EOF
+  then
+    tmux display-message "No SimpleEdit window titled '$window'"
+  fi
+  # SIMPLEEDIT_REPO only takes effect when this launches the app
+  open -a SimpleEdit --env SIMPLEEDIT_REPO="$repo" &>/dev/null
+}
+
+clear
+print -n '\e[?25l'
+print -r -- "→ ${window#SimpleEdit — } in SimpleEdit"
+print
+print 'enter  switch to SimpleEdit'
+print 'q      close this placeholder'
+
+switch_to_simpleedit
+
+while read -k1 -s key; do
+  case $key in
+    q) break ;;
+    $'\n') switch_to_simpleedit ;;
+  esac
+done
