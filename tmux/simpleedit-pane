@@ -13,9 +13,16 @@ end tell
 EOF
 )
 
+new_window_entry="+ New window"
 window=$wanted
+open_new_window=false
 if [[ -n $open_windows ]] && ! print -r -- "$open_windows" | grep -qxF -- "$wanted"; then
-  window=$(print -r -- "$open_windows" | fzf --prompt="SimpleEdit window for ${repo:t}> " --height=100% --reverse) || exit 0
+  choice=$(print -r -- "$new_window_entry"$'\n'"$open_windows" | fzf --prompt="SimpleEdit window for ${repo:t}> " --height=100% --reverse) || exit 0
+  if [[ $choice == "$new_window_entry" ]]; then
+    open_new_window=true
+  else
+    window=$choice
+  fi
 fi
 
 tmux set -p -t "$TMUX_PANE" @simpleeditRepo "$repo"
@@ -36,6 +43,14 @@ EOF
   open -a SimpleEdit --env SIMPLEEDIT_REPO="$repo" &>/dev/null
 }
 
+# The new window opens on SimpleEdit's start screen; picking the repo there gives it the title $window
+open_new_simpleedit_window() {
+  open -a SimpleEdit &>/dev/null
+  if ! osascript -e 'tell application "System Events" to tell process "SimpleEdit" to click menu item "New Window" of menu "File" of menu bar 1' &>/dev/null; then
+    tmux display-message "Couldn't open a new SimpleEdit window"
+  fi
+}
+
 clear
 print -n '\e[?25l'
 print -r -- "→ ${window#SimpleEdit — } in SimpleEdit"
@@ -43,7 +58,11 @@ print
 print 'enter  switch to SimpleEdit'
 print 'q      close this placeholder'
 
-switch_to_simpleedit
+if $open_new_window; then
+  open_new_simpleedit_window
+else
+  switch_to_simpleedit
+fi
 
 while read -k1 -s key; do
   case $key in
