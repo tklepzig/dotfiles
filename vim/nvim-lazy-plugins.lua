@@ -73,6 +73,34 @@ local function last_commits_range()
   return "HEAD~" .. count .. "..HEAD", count
 end
 
+local function git_succeeds(args)
+  local output = vim.fn.systemlist(vim.list_extend({ "git" }, args))
+  return vim.v.shell_error == 0, output[1]
+end
+
+-- rev through HEAD with rev itself included, so the oldest commit N<leader>gn
+-- would reach can be named instead of counted
+local function commits_from_range(rev)
+  local found, sha = git_succeeds({ "rev-parse", "--verify", "--quiet", rev .. "^{commit}" })
+
+  if not found then
+    vim.notify("diffview: no commit " .. rev, vim.log.levels.WARN)
+    return nil
+  end
+
+  if not git_succeeds({ "merge-base", "--is-ancestor", sha, "HEAD" }) then
+    vim.notify("diffview: " .. rev .. " is not an ancestor of HEAD", vim.log.levels.WARN)
+    return nil
+  end
+
+  if not git_succeeds({ "rev-parse", "--verify", "--quiet", sha .. "^" }) then
+    vim.notify("diffview: " .. rev .. " is the root commit", vim.log.levels.WARN)
+    return nil
+  end
+
+  return sha .. "^..HEAD", sha
+end
+
 return {
   -- base (shared with vim profile)
   { "tomasiser/vim-code-dark" },
@@ -183,6 +211,9 @@ return {
     -- gn/gN can't live in `keys`: lazy re-feeds only the lhs, losing the typed
     -- count on the first press. `cmd` above still lazy-loads on the command.
     init = function()
+      local function cumulative(range) return "DiffviewOpen " .. range end
+      local function history(range) return "DiffviewFileHistory --range=" .. range end
+
       local function open_last_commits(kind_prefix, build_command)
         return function()
           local range, count = last_commits_range()
@@ -193,18 +224,39 @@ return {
         end
       end
 
+      local function open_commits_from(kind_prefix, build_command)
+        return function(command)
+          local range, sha = commits_from_range(command.args)
+          if not range then return end
+
+          diffview_toggle(kind_prefix .. sha, build_command(range))
+        end
+      end
+
       vim.keymap.set(
         "n",
         "<leader>gn",
-        open_last_commits("last-cumulative:", function(range) return "DiffviewOpen " .. range end),
+        open_last_commits("last-cumulative:", cumulative),
         { silent = true, desc = "Toggle diffview: last N commits, cumulative" }
       )
 
       vim.keymap.set(
         "n",
         "<leader>gN",
-        open_last_commits("last-history:", function(range) return "DiffviewFileHistory --range=" .. range end),
+        open_last_commits("last-history:", history),
         { silent = true, desc = "Toggle diffview: last N commits, one at a time" }
+      )
+
+      vim.api.nvim_create_user_command(
+        "DiffviewFrom",
+        open_commits_from("from-cumulative:", cumulative),
+        { nargs = 1, desc = "Toggle diffview: commits from {rev} to HEAD, cumulative" }
+      )
+
+      vim.api.nvim_create_user_command(
+        "DiffviewFromHistory",
+        open_commits_from("from-history:", history),
+        { nargs = 1, desc = "Toggle diffview: commits from {rev} to HEAD, one at a time" }
       )
     end,
     keys = {
