@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""Analogue clock filling the terminal or tmux pane, drawn as a real image (kitty graphics protocol).
+
+Works in kitty, inside tmux as well as without it. Quit with q or Esc.
+"""
+
+import base64
+import fcntl
+import math
+import os
+import select
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import termios
+import time
+import tty
+import zlib
+
+BYTES_PER_PIXEL = 4
+CHUNK_SIZE = 4096
+CLOCK_TO_SCREEN = 0.9
+FALLBACK_CELL_SIZE = (10, 20)
+QUIT_KEYS = (b"q", b"\x1b", b"\x03")
+
+IN_TMUX = "TMUX" in os.environ
+
+# kitty shows an image wherever this character is printed. The foreground colour
+# and the combining marks on it say which image, row and column to show, so tmux
+# can move and redraw the image like ordinary text.
+PLACEHOLDER = "\U0010eeee"
+
+# Code points of kitty's rowcolumn-diacritics.txt: the nth mark stands for number n.
+MARK_RANGES = """
+305 30D-30E 310 312 33D-33F 346 34A-34C 350-352 357 35B 363-36F 483-487 592-595
+597-599 59C-5A1 5A8-5A9 5AB-5AC 5AF 5C4 610-617 657-65B 65D-65E 6D6-6DC 6DF-6E2
+6E4 6E7-6E8 6EB-6EC 730 732-733 735-736 73A 73D 73F-741 743 745 747 749-74A
+7EB-7F1 7F3 816-819 81B-823 825-827 829-82D 951 953-954 F82-F83 F86-F87
+135D-135F 17DD 193A 1A17 1A75-1A7C 1B6B 1B6D-1B73 1CD0-1CD2 1CDA-1CDB 1CE0
+1DC0-1DC1 1DC3-1DC9 1DCB-1DCC 1DD1-1DE6 1DFE 20D0-20D1 20D4-20D7 20DB-20DC 20E1
+20E7 20E9 20F0 2CEF-2CF1 2DE0-2DFF A66F A67C-A67D A6F0-A6F1 A8E0-A8F1 AAB0
+AAB2-AAB3 AAB7-AAB8 AABE-AABF AAC1 FE20-FE26 10A0F 10A38 1D185-1D189 1D1AA-1D1AD
+1D242-1D244
+"""
+
+
+def expand_range(text):
+    first, _, last = text.partition("-")
+    return range(int(first, 16), int(last or first, 16) + 1)
+
+
+MARKS = [chr(code) for text in MARK_RANGES.split() for code in expand_range(text)]
+
+# The high byte of the image id keeps clocks in several windows apart.
+CLOCK_NUMBER = os.getpid() % 255 + 1
+
+
+# ── Theme colours ──────────────────────────────────────────────────────────
+
+
+def palette_to_rgb(index):
+    """RGB value of a 256-colour palette entry; 0-15 have no fixed value."""
+    if index < 16:
+        return (128, 128, 128)
+    if index >= 232:
+        return (8 + (index - 232) * 10,) * 3
+    levels = (0, 95, 135, 175, 215, 255)
+    cube = index - 16
+    return (levels[cube // 36], levels[cube // 6 % 6], levels[cube % 6])
+
+
+def theme_colour(name, fallback):
+    """tmux.conf exports theme colours to the environment as e.g. `colour32`."""
+    digits = os.environ.get(name, "").removeprefix("colour")
+    return palette_to_rgb(int(digits) if digits.isdigit() else fallback)
+
+
+RING_COLOUR = theme_colour("primaryText", 32)
+HAND_COLOUR = theme_colour("statusDateTimeFg", 250)
+SECOND_COLOUR = theme_colour("accentText", 208)
+
+
+# ── Drawing ────────────────────────────────────────────────────────────────
+
+
+def blend(pixels, offset, colour, coverage):
+    """Paint an antialiased pixel over what is already there."""
+    if coverage >= 1:
+        pixels[offset : offset + BYTES_PER_PIXEL] = bytes((*colour, 255))
+        return
+    alpha_below = pixels[offset + 3] / 255 * (1 - coverage)
+    alpha = coverage + alpha_below
+    for channel in range(3):
+        mixed = colour[channel] * coverage + pixels[offset + channel] * alpha_below
+        pixels[offset + channel] = round(mixed / alpha)
+    pixels[offset + 3] = round(alpha * 255)
+
+
+def paint_span(pixels, size, row, first, last, colour, distance_to_edge):
+    """Paint one row; distance_to_edge(column) is positive inside the shape."""
+    for column in range(max(0, math.floor(first)), min(size - 1, math.ceil(last)) + 1):
+        coverage = distance_to_edge(column) + 0.5
+        if coverage > 0:
+            blend(pixels, (row * size + column) * BYTES_PER_PIXEL, colour, coverage)
+
+
+def draw_line(pixels, size, start, end, width, colour):
+    """Draw a line with round ends."""
+    (start_x, start_y), (end_x, end_y) = start, end
+    delta_x, delta_y = end_x - start_x, end_y - start_y
+    length = math.hypot(delta_x, delta_y)
+    radius = width / 2
+    reach = radius + 1
+
+    for row in range(
+        max(0, math.floor(min(start_y, end_y) - reach)),
+        min(size - 1, math.ceil(max(start_y, end_y) + reach)) + 1,
+    ):
+        first, last = min(start_x, end_x) - reach, max(start_x, end_x) + reach
+        if abs(delta_y) > 0.001:
+            middle = start_x + (row - start_y) * delta_x / delta_y
+            half_span = reach * length / abs(delta_y)
+            first, last = max(first, middle - half_span), min(last, middle + half_span)
+
+        def distance_to_edge(column):
+            along = (column - start_x) * delta_x + (row - start_y) * delta_y
+            position = max(0, min(1, along / length**2)) if length else 0
+            return radius - math.hypot(
+                column - start_x - position * delta_x,
+                row - start_y - position * delta_y,
+            )
+
+        paint_span(pixels, size, row, first, last, colour, distance_to_edge)
+
+
+def draw_ring(pixels, size, radius, width, colour):
+    centre = (size - 1) / 2
+    outer, inner = radius + width / 2 + 1, radius - width / 2 - 1
+
+    for row in range(size):
+        height = abs(row - centre)
+        if height >= outer:
+            continue
+        outer_x = math.sqrt(outer**2 - height**2)
+        inner_x = math.sqrt(max(0, inner**2 - height**2))
+
+        def distance_to_edge(column):
+            return width / 2 - abs(math.hypot(column - centre, height) - radius)
+
+        if inner_x < 2:
+            paint_span(pixels, size, row, centre - outer_x, centre + outer_x, colour, distance_to_edge)
+        else:
+            paint_span(pixels, size, row, centre - outer_x, centre - inner_x, colour, distance_to_edge)
+            paint_span(pixels, size, row, centre + inner_x, centre + outer_x, colour, distance_to_edge)
+
+
+def point_on_dial(size, turn, distance):
+    """Point at a fraction of a full turn from 12 o'clock; distance 1 is the ring."""
+    centre = (size - 1) / 2
+    angle = turn * math.tau
+    reach = distance * size / 2 * CLOCK_TO_SCREEN
+    return (centre + math.sin(angle) * reach, centre - math.cos(angle) * reach)
+
+
+def draw_radial(pixels, size, turn, inner, outer, width, colour):
+    """Draw a line pointing away from the centre; width is relative to the size."""
+    draw_line(
+        pixels,
+        size,
+        point_on_dial(size, turn, inner),
+        point_on_dial(size, turn, outer),
+        max(1.5, width * size),
+        colour,
+    )
+
+
+def draw_face(size):
+    pixels = bytearray(size * size * BYTES_PER_PIXEL)
+    draw_ring(pixels, size, size / 2 * CLOCK_TO_SCREEN, max(1.5, 0.006 * size), RING_COLOUR)
+    for minute in range(60):
+        is_hour = minute % 5 == 0
+        inner, width = (0.83, 0.012) if is_hour else (0.9, 0.004)
+        draw_radial(pixels, size, minute / 60, inner, 0.93, width, HAND_COLOUR)
+    return pixels
+
+
+def add_hour_and_minute(face, size, hour, minute):
+    pixels = bytearray(face)
+    draw_radial(pixels, size, (hour % 12 + minute / 60) / 12, -0.08, 0.5, 0.02, HAND_COLOUR)
+    draw_radial(pixels, size, minute / 60, -0.08, 0.76, 0.013, HAND_COLOUR)
+    return pixels
+
+
+def add_second(dial, size, second):
+    pixels = bytearray(dial)
+    draw_radial(pixels, size, second / 60, -0.16, 0.8, 0.005, SECOND_COLOUR)
+    draw_radial(pixels, size, 0, 0, 0, 0.035, SECOND_COLOUR)
+    return pixels
+
+
+# ── Terminal ───────────────────────────────────────────────────────────────
+
+
+def tmux(*arguments):
+    result = subprocess.run(["tmux", *arguments], capture_output=True, text=True)
+    return result.stdout.strip()
+
+
+def write(text):
+    sys.stdout.write(text)
+    sys.stdout.flush()
+
+
+def graphics_command(control, payload=""):
+    command = f"\x1b_G{control};{payload}\x1b\\"
+    if not IN_TMUX:
+        return command
+    return "\x1bPtmux;" + command.replace("\x1b", "\x1b\x1b") + "\x1b\\"
+
+
+def cell_size():
+    rows, columns, width, height = struct.unpack(
+        "HHHH", fcntl.ioctl(sys.stdout, termios.TIOCGWINSZ, bytes(8))
+    )
+    if width and height:
+        return (width // columns, height // rows)
+    if IN_TMUX:
+        reported = tmux("display", "-p", "#{client_cell_width} #{client_cell_height}").split()
+        if len(reported) == 2 and "0" not in reported:
+            return (int(reported[0]), int(reported[1]))
+    return FALLBACK_CELL_SIZE
+
+
+def measure_layout():
+    """Largest block of cells that is square in pixels, centred on the screen."""
+    columns, rows = shutil.get_terminal_size()
+    cell_width, cell_height = cell_size()
+    size = max(1, min(columns * cell_width, rows * cell_height))
+    image_columns = min(len(MARKS), max(1, round(size / cell_width)))
+    image_rows = min(len(MARKS), max(1, round(size / cell_height)))
+    return {
+        "size": size,
+        "columns": image_columns,
+        "rows": image_rows,
+        "left": (columns - image_columns) // 2,
+        "top": (rows - image_rows) // 2,
+    }
+
+
+def show_image(pixels, slot, layout):
+    """Upload the image first, then point the cells at it, so nothing flickers."""
+    size, columns, rows = layout["size"], layout["columns"], layout["rows"]
+    payload = base64.b64encode(zlib.compress(pixels, 1)).decode()
+    chunks = [payload[start : start + CHUNK_SIZE] for start in range(0, len(payload), CHUNK_SIZE)]
+    header = (
+        f"a=T,U=1,q=2,f=32,o=z,i={CLOCK_NUMBER << 24 | slot},"
+        f"s={size},v={size},c={columns},r={rows},"
+    )
+    upload = "".join(
+        graphics_command(
+            f"{header if index == 0 else 'q=2,'}m={int(index < len(chunks) - 1)}", chunk
+        )
+        for index, chunk in enumerate(chunks)
+    )
+    cells = "".join(
+        f"\x1b[{layout['top'] + row + 1};{layout['left'] + 1}H"
+        + "".join(
+            PLACEHOLDER + MARKS[row] + MARKS[column] + MARKS[CLOCK_NUMBER]
+            for column in range(columns)
+        )
+        for row in range(rows)
+    )
+    write(f"{upload}\x1b[38;5;{slot}m{cells}\x1b[0m")
+
+
+def quit_requested(resize_pipe, timeout):
+    ready, _, _ = select.select([sys.stdin, resize_pipe], [], [], timeout)
+    if resize_pipe in ready:
+        os.read(resize_pipe, 1024)
+    return sys.stdin in ready and os.read(sys.stdin.fileno(), 1024) in (*QUIT_KEYS, b"")
+
+
+def run_clock(resize_pipe):
+    layout, face, dial, dial_time, slot = None, None, None, None, 1
+    while True:
+        current_layout = measure_layout()
+        if current_layout != layout:
+            layout = current_layout
+            face, dial_time = draw_face(layout["size"]), None
+            write("\x1b[2J")
+        now = time.localtime()
+        if dial_time != (now.tm_hour, now.tm_min):
+            dial_time = (now.tm_hour, now.tm_min)
+            dial = add_hour_and_minute(face, layout["size"], *dial_time)
+        show_image(add_second(dial, layout["size"], now.tm_sec), slot, layout)
+        slot = 3 - slot
+        if quit_requested(resize_pipe, 1 - time.time() % 1):
+            return
+
+
+def main():
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        sys.exit("analogue-clock needs a terminal")
+
+    resize_pipe, resize_signal = os.pipe()
+    os.set_blocking(resize_signal, False)
+    signal.set_wakeup_fd(resize_signal)
+    signal.signal(signal.SIGWINCH, lambda *_: None)
+    for closing in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(closing, lambda *_: sys.exit())
+
+    terminal_settings = termios.tcgetattr(sys.stdin)
+    try:
+        if IN_TMUX:
+            # `all` keeps the image current while another window is in front.
+            tmux("set", "-p", "-t", os.environ["TMUX_PANE"], "allow-passthrough", "all")
+        tty.setraw(sys.stdin)
+        write("\x1b[?1049h\x1b[?25l")
+        run_clock(resize_pipe)
+    finally:
+        delete = "".join(
+            graphics_command(f"a=d,d=I,q=2,i={CLOCK_NUMBER << 24 | slot}") for slot in (1, 2)
+        )
+        # When the pane is already gone, writing to it fails.
+        try:
+            write(f"{delete}\x1b[?25h\x1b[?1049l")
+            termios.tcsetattr(sys.stdin, termios.TCSADRAIN, terminal_settings)
+        except (OSError, termios.error):
+            pass
+
+
+if __name__ == "__main__":
+    main()
