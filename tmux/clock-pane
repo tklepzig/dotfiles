@@ -1,0 +1,59 @@
+#!/usr/bin/env zsh
+# Analogue clock in a floating pane that covers a single pane.
+#   clock-pane toggle <pane>    open it over the pane, or close the window's clock from any of its panes
+#   clock-pane align <window>   put the clock back exactly over its pane
+
+exec &>/dev/null
+
+geometry='#{pane_width} #{pane_height} #{pane_left} #{pane_top}'
+
+find_clock() {
+  tmux list-panes -t "$1" -f '#{@clockTarget}' -F "#{pane_id} #{@clockTarget} #{window_zoomed_flag} $geometry" | head -1
+}
+
+toggle() {
+  local pane=$1 clock zoomed current_path width height left top
+  local -a zoom_option
+
+  read -r clock _ <<< "$(find_clock "$pane")"
+  if [[ -n $clock ]]; then
+    tmux kill-pane -t "$clock"
+    return
+  fi
+
+  # A zoomed pane is unzoomed first, so its real size is used, and the clock is zoomed instead
+  zoomed=$(tmux display -p -t "$pane" '#{window_zoomed_flag}')
+  if [[ $zoomed == 1 ]]; then
+    tmux resize-pane -Z -t "$pane"
+    zoom_option=(-Z)
+  fi
+
+  current_path=$(tmux display -p -t "$pane" '#{pane_current_path}')
+  read -r width height left top <<< "$(tmux display -p -t "$pane" "$geometry")"
+  clock=$(tmux new-pane -t "$pane" -P -F '#{pane_id}' -B none "${zoom_option[@]}" \
+    -x "$width" -y "$height" -X "$left" -Y "$top" -c "$current_path" \
+    "$HOME/.dotfiles/toolbox/scripts/analogue-clock")
+  tmux set -p -t "$clock" @clockTarget "$pane"
+}
+
+align() {
+  local window=$1 clock target zoomed clock_geometry target_geometry width height left top
+
+  read -r clock target zoomed clock_geometry <<< "$(find_clock "$window")"
+  # Resizing would undo the zoom; unzooming runs this again
+  [[ -z $clock || $zoomed == 1 ]] && return
+
+  target_geometry=$(tmux list-panes -t "$window" -f "#{==:#{pane_id},$target}" -F "$geometry")
+  if [[ -z $target_geometry ]]; then
+    tmux kill-pane -t "$clock"
+    return
+  fi
+  [[ $clock_geometry == "$target_geometry" ]] && return
+
+  read -r width height left top <<< "$target_geometry"
+  tmux resize-pane -t "$clock" -x "$width" -y "$height" \; move-pane -t "$clock" -X "$left" -Y "$top"
+}
+
+case $1 in
+  toggle | align) "$1" "$2" ;;
+esac
