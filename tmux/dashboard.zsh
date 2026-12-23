@@ -1,21 +1,14 @@
 #!/usr/bin/env zsh
-#
-# tmux dashboard — v1 (plain text, two-column grid)
-#
-# Left column:  clock, date, weather (current + forecast)
-# Right column: widgets (disk, wifi, battery, network)
-#
-# Quit with q or Esc.
+# tmux dashboard: clock, weather, system widgets, now-playing. Quit with q or Esc.
 
 emulate -L zsh
 setopt multibyte
 
 # ── Colors (256-color codes, applied as `printf '\033[38;5;Nm'`) ────────
-# Pull the active theme's palette (written by `set-theme`) so the clock and
-# widget accent track whatever theme is set. Falls back to borg-ish defaults.
+# Pull the active theme's palette (written by `set-theme`) so the
+# widget accent tracks whatever theme is set. Falls back to borg-ish defaults.
 [[ -f "$HOME/.dotfiles/colours.zsh" ]] && source "$HOME/.dotfiles/colours.zsh"
 
-clock_color=${primaryText:-28}    # theme primaryText
 date_color=252
 weather_color=220
 forecast_color=252
@@ -27,7 +20,6 @@ accent_color=${accentText:-64}    # e.g. battery charging
 dim_color=240
 
 ansi()  { printf '\033[38;5;%sm' "$1"; }
-bgansi(){ printf '\033[48;5;%sm' "$1"; }
 reset() { printf '\033[0m'; }
 bold()  { printf '\033[1m'; }
 
@@ -43,10 +35,14 @@ forecast_cache="/tmp/tmux_dashboard_forecast"
 forecast_ttl=600       # 10 min — j1 provides both current + forecast
 widget_refresh_interval=15
 
+clock_command="${0:A:h}/analogue-clock"
+
 # ── Layout ──────────────────────────────────────────────────────────────
 wide_breakpoint=110    # cols ≥ this → 3-column layout; below → centered stack
 band_max=160           # cap content-band width so panels flank the clock on
                        # ultra-wide screens instead of drifting to the edges
+flank_width=24         # cols kept free on each side of the clock for the panels
+min_clock_rows=5
 
 cache_age() {
     local file="$1"
@@ -310,24 +306,6 @@ cputemp_value_color() {
     esac
 }
 
-# ── Clock font — exact tmux 5×5 pixel grid (window-clock.c) ─────────────
-# X = lit pixel (rendered as a bg-colored space), space = unlit.
-# Using bg color avoids █ width ambiguity and matches tmux clock rendering.
-DIGIT=(
-    "XXXXX|X...X|X...X|X...X|XXXXX"   # 0
-    "....X|....X|....X|....X|....X"   # 1
-    "XXXXX|....X|XXXXX|X....|XXXXX"   # 2
-    "XXXXX|....X|XXXXX|....X|XXXXX"   # 3
-    "X...X|X...X|XXXXX|....X|....X"   # 4
-    "XXXXX|X....|XXXXX|....X|XXXXX"   # 5
-    "XXXXX|X....|XXXXX|X...X|XXXXX"   # 6
-    "XXXXX|....X|....X|....X|....X"   # 7
-    "XXXXX|X...X|XXXXX|X...X|XXXXX"   # 8
-    "XXXXX|X...X|XXXXX|....X|XXXXX"   # 9
-)
-COLON_DIGIT=".....|..X..|.....|..X..|....."
-clock_height=5
-
 # ── Cursor / screen control ─────────────────────────────────────────────
 move_to()     { printf '\033[%d;%dH' "$1" "$2"; }   # row, col (1-based)
 clear_to_eol(){ printf '\033[K'; }
@@ -353,6 +331,8 @@ update_dims() {
 }
 TRAPWINCH() { update_dims; }
 
+typeset -g PREV_FRAME=''
+
 # Track rows we've written so we can clear them between frames.
 typeset -ga DIRTY_ROWS=()
 typeset -ga PREV_DIRTY_ROWS=()
@@ -368,89 +348,35 @@ put() {
     DIRTY_ROWS+=("$row")
 }
 
-# Render one 5-char bitmap row as a terminal string using run-length bg color.
-# Adjacent lit pixels share one bgansi..reset span — no seams between them.
-# Result stored in PIXEL_ROW_RESULT to avoid subshell overhead.
-PIXEL_ROW_RESULT=''
-CLK_BG_ON=''
-CLK_BG_RST=''
-pixel_row() {
-    local bitmap=$1 in_on char result
-    in_on=0
-    result=''
-    for char in "${(s::)bitmap}"; do
-        if [[ $char == X ]]; then
-            (( in_on )) || { result+="$CLK_BG_ON"; in_on=1; }
-            result+=' '
-        else
-            (( in_on )) && { result+="$CLK_BG_RST"; in_on=0; }
-            result+=' '
-        fi
-    done
-    (( in_on )) && result+="$CLK_BG_RST"
-    PIXEL_ROW_RESULT="$result"
-}
-
-# Render clock at (start_row, start_col) into FRAME_BUFFER.
-# Font: exact tmux window-clock.c 5×5 grid, 1 cell per pixel, 6-col spacing.
+# The image stays in the terminal, so frames within the same minute only reprint its cells.
+CLOCK_KEY=''
+CLOCK_CELLS=''
 render_clock() {
-    local start_row=$1 start_col=$2
-    local hour minute row_idx row colon_bitmap
-    local -a h1_rows h2_rows m1_rows m2_rows colon_rows
-    local col_h1 col_h2 col_colon col_m1 col_m2
-    local h1_r h2_r m1_r m2_r col_r
+    local top=$1 left=$2 rows=$3 cols=$4
+    local upload key="$(date '+%H:%M') $*"
 
-    hour=$(date '+%H')
-    minute=$(date '+%M')
-
-    col_h1=$start_col
-    col_h2=$(( start_col + 6 ))
-    col_colon=$(( start_col + 12 ))
-    col_m1=$(( start_col + 18 ))
-    col_m2=$(( start_col + 24 ))
-
-    CLK_BG_ON="$(bgansi $clock_color)"
-    CLK_BG_RST="$(reset)"
-
-    h1_rows=("${(s:|:)DIGIT[$((${hour[1]}  + 1))]}")
-    h2_rows=("${(s:|:)DIGIT[$((${hour[2]}  + 1))]}")
-    m1_rows=("${(s:|:)DIGIT[$((${minute[1]} + 1))]}")
-    m2_rows=("${(s:|:)DIGIT[$((${minute[2]} + 1))]}")
-    colon_rows=("${(s:|:)COLON_DIGIT}")
-
-    for row_idx in 1 2 3 4 5; do
-        row=$(( start_row + row_idx - 1 ))
-
-        pixel_row "${h1_rows[$row_idx]}"; h1_r="$PIXEL_ROW_RESULT"
-        pixel_row "${h2_rows[$row_idx]}"; h2_r="$PIXEL_ROW_RESULT"
-        pixel_row "${m1_rows[$row_idx]}"; m1_r="$PIXEL_ROW_RESULT"
-        pixel_row "${m2_rows[$row_idx]}"; m2_r="$PIXEL_ROW_RESULT"
-
-        # Colon is always lit — no blinking.
-        pixel_row "${colon_rows[$row_idx]}"
-        col_r="$PIXEL_ROW_RESULT"
-
-        put $row $col_h1 "$h1_r"
-        put $row $col_h2 "$h2_r"
-        put $row $col_colon "$col_r"
-        put $row $col_m1 "$m1_r"
-        put $row $col_m2 "$m2_r"
-    done
+    if [[ "$key" != "$CLOCK_KEY" ]]; then
+        { IFS= read -r upload; IFS= read -r CLOCK_CELLS; } \
+            <<< "$("$clock_command" --draw $(( top - 1 )) $(( left - 1 )) $rows $cols 2>/dev/null)"
+        printf '%s' "$upload"
+        CLOCK_KEY="$key"
+    fi
+    FRAME_BUFFER+="$CLOCK_CELLS"
 }
 
 # ── Render ──────────────────────────────────────────────────────────────
-# Clock is always centered (tmux clock-mode: x = COLS/2-15, y = LINES/2-3).
+# Clock is always centered and takes all the height the rest leaves free.
 # Everything else arranges around it, responsive to terminal width:
 #
 #   Wide  (COLS ≥ wide_breakpoint): 3 columns inside a centered, width-capped
 #         band — weather left of the clock, system widgets right of it (both
-#         vertically aligned to the clock band), date + forecast centered below.
+#         vertically aligned to the clock), date + forecast centered below.
 #   Narrow: a single centered vertical stack — clock, date, weather, forecast,
 #         and a centered system status strip pinned to the bottom edge.
 render() {
     # NOTE: declare all locals at function top. zsh prints `var=value` if
     # `local` appears inside a loop body followed by an assignment.
-    local terminal_width terminal_height clock_left top mode
+    local terminal_width terminal_height mode
     local date_str date_colored current rest line wline fl clear_prefix
     local cur_code cur_temp cur_feels cur_humidity cur_wind cur_wind_dir cur_icon knots
     local date_part max_part min_part code_part rain_part wind_part wind_dir_part icon day_label
@@ -458,22 +384,34 @@ render() {
     local media_title media_line
     local -i media_budget
     local -a weather_lines system_lines forecast_top forecast_bot forecast_cw all_rows
+    local -i top clock_height clock_cols rows_below
     local -i band_width band_left band_right wstart sstart frow col clear_row
     local -i idx cell_w pad_top pad_bot top_w bot_w forecast_total_w forecast_col
 
     terminal_width=$term_cols
     terminal_height=$term_rows
 
-    clock_left=$(( terminal_width / 2 - 15 ))
-    (( clock_left < 2 )) && clock_left=2
-    top=$(( terminal_height / 2 - 3 ))
-    (( top < 1 )) && top=1
+    band_width=$(( terminal_width - 4 ))
+    (( band_width > band_max )) && band_width=$band_max
+    band_left=$(( (terminal_width - band_width) / 2 + 1 ))
+    band_right=$(( band_left + band_width - 1 ))
 
     if (( terminal_width >= wide_breakpoint )); then
         mode=wide
+        clock_cols=$(( band_width - 2 * flank_width ))
+        rows_below=7
     else
         mode=narrow
+        clock_cols=$band_width
+        rows_below=11
     fi
+
+    # A cell is about twice as high as wide, so a round clock needs two cols per row.
+    clock_height=$(( terminal_height - 2 - rows_below ))
+    (( clock_height > clock_cols / 2 )) && clock_height=$(( clock_cols / 2 ))
+    (( clock_height < min_clock_rows )) && clock_height=$min_clock_rows
+    top=$(( (terminal_height - clock_height - rows_below) / 2 + 1 ))
+    (( top < 1 )) && top=1
 
     FRAME_BUFFER=''
     DIRTY_ROWS=()
@@ -485,9 +423,9 @@ render() {
         PREV_DIRTY_ROWS=()
     fi
 
-    render_clock $top $clock_left
+    render_clock $top $(( (terminal_width - clock_cols) / 2 + 1 )) $clock_height $clock_cols
 
-    date_str=$(date '+%A, %-d %B %Y')
+    date_str=$(date '+%A, %-d %B %Y · %H:%M')
     date_colored="$(ansi $date_color)${date_str}$(reset)"
 
     # ── Current-weather lines (each individually colored) ─────────────────
@@ -575,14 +513,7 @@ render() {
     fi
 
     if [[ "$mode" == wide ]]; then
-        # Content band: capped width, centered — keeps panels flanking the
-        # clock instead of drifting to the far edges on an ultra-wide screen.
-        band_width=$(( terminal_width - 4 ))
-        (( band_width > band_max )) && band_width=$band_max
-        band_left=$(( (terminal_width - band_width) / 2 + 1 ))
-        band_right=$(( band_left + band_width - 1 ))
-
-        # Weather — left-aligned at the band edge, centered in the clock band.
+        # Weather — left edge of the band
         if (( ${#weather_lines} )); then
             wstart=$(( top + (clock_height - ${#weather_lines}) / 2 ))
             (( wstart < top )) && wstart=$top
@@ -593,7 +524,7 @@ render() {
             done
         fi
 
-        # System — right-aligned to the band edge, centered in the clock band.
+        # System — right edge of the band
         if (( ${#system_lines} )); then
             sstart=$(( top + (clock_height - ${#system_lines}) / 2 ))
             (( sstart < top )) && sstart=$top
@@ -655,6 +586,10 @@ render() {
         fi
     fi
 
+    # Most frames are identical; repainting those would only cost work.
+    [[ "$FRAME_BUFFER" == "$PREV_FRAME" ]] && return
+    PREV_FRAME="$FRAME_BUFFER"
+
     # Clear every row touched this frame and last frame BEFORE painting, then
     # lay down the positioned content. This replaces per-element clear-to-EOL
     # (which wiped column neighbours) and also blanks rows that vanished since
@@ -668,8 +603,8 @@ render() {
     prev_term_cols=$terminal_width
     prev_term_rows=$terminal_height
 
-    # Flush the entire frame in one write — no intermediate paints, no flicker.
-    printf '%s%s' "$clear_prefix" "$FRAME_BUFFER"
+    # Synchronized update (mode 2026): the terminal never shows the cleared rows.
+    printf '\033[?2026h%s%s\033[?2026l' "$clear_prefix" "$FRAME_BUFFER"
     # Park cursor in the bottom-left so it doesn't blink in the middle of content.
     move_to "$terminal_height" 1
 }

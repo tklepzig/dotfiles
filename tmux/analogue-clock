@@ -2,6 +2,10 @@
 """Analogue clock filling the terminal or tmux pane, drawn as a real image (kitty graphics protocol).
 
 Works in kitty, inside tmux as well as without it. Quit with q or Esc.
+
+`analogue-clock --draw TOP LEFT ROWS COLUMNS` draws once, centred in that block of
+cells (0-based), without touching the terminal: it prints two lines, the image upload
+and the text that shows it. Repeating the second line repaints the clock.
 """
 
 import base64
@@ -55,8 +59,9 @@ def expand_range(text):
 
 MARKS = [chr(code) for text in MARK_RANGES.split() for code in expand_range(text)]
 
-# The high byte of the image id keeps clocks in several windows apart.
-CLOCK_NUMBER = os.getpid() % 255 + 1
+# The high byte of the image id keeps clocks in several panes apart. It is the same on
+# every run in a pane, so repeated --draw calls replace their images.
+CLOCK_NUMBER = int(os.environ.get("TMUX_PANE", "%0")[1:]) % 255 + 1
 
 
 # ── Theme colours ──────────────────────────────────────────────────────────
@@ -217,8 +222,9 @@ def graphics_command(control, payload=""):
 
 
 def cell_size():
+    # stdin, because --draw has its output captured.
     rows, columns, width, height = struct.unpack(
-        "HHHH", fcntl.ioctl(sys.stdout, termios.TIOCGWINSZ, bytes(8))
+        "HHHH", fcntl.ioctl(sys.stdin, termios.TIOCGWINSZ, bytes(8))
     )
     if width and height:
         return (width // columns, height // rows)
@@ -229,9 +235,14 @@ def cell_size():
     return FALLBACK_CELL_SIZE
 
 
-def measure_layout():
-    """Largest block of cells that is square in pixels, centred on the screen."""
-    columns, rows = shutil.get_terminal_size()
+def allow_images():
+    if IN_TMUX:
+        # `all` keeps the image current while another window is in front.
+        tmux("set", "-p", "-t", os.environ["TMUX_PANE"], "allow-passthrough", "all")
+
+
+def fit_clock(top, left, rows, columns):
+    """Largest block of cells that is square in pixels, centred in the given block."""
     cell_width, cell_height = cell_size()
     size = max(1, min(columns * cell_width, rows * cell_height))
     image_columns = min(len(MARKS), max(1, round(size / cell_width)))
@@ -240,13 +251,13 @@ def measure_layout():
         "size": size,
         "columns": image_columns,
         "rows": image_rows,
-        "left": (columns - image_columns) // 2,
-        "top": (rows - image_rows) // 2,
+        "left": left + (columns - image_columns) // 2,
+        "top": top + (rows - image_rows) // 2,
     }
 
 
-def show_image(pixels, slot, layout):
-    """Upload the image first, then point the cells at it, so nothing flickers."""
+def render_image(pixels, slot, layout):
+    """Return the image upload and the cells that show it, to be written in this order."""
     size, columns, rows = layout["size"], layout["columns"], layout["rows"]
     payload = base64.b64encode(zlib.compress(pixels, 1)).decode()
     chunks = [payload[start : start + CHUNK_SIZE] for start in range(0, len(payload), CHUNK_SIZE)]
@@ -268,7 +279,13 @@ def show_image(pixels, slot, layout):
         )
         for row in range(rows)
     )
-    write(f"{upload}\x1b[38;5;{slot}m{cells}\x1b[0m")
+    return upload, f"\x1b[38;5;{slot}m{cells}\x1b[0m"
+
+
+def render_clock(face, layout, hour, minute):
+    # Two alternating images: the visible one stays untouched during an upload.
+    slot = minute % 2 + 1
+    return render_image(draw_clock(face, layout["size"], hour, minute), slot, layout)
 
 
 def quit_requested(resize_pipe, timeout):
@@ -279,9 +296,10 @@ def quit_requested(resize_pipe, timeout):
 
 
 def run_clock(resize_pipe):
-    layout, face, shown_time, slot = None, None, None, 1
+    layout, face, shown_time = None, None, None
     while True:
-        current_layout = measure_layout()
+        columns, rows = shutil.get_terminal_size()
+        current_layout = fit_clock(0, 0, rows, columns)
         if current_layout != layout:
             layout, shown_time = current_layout, None
             face = draw_face(layout["size"])
@@ -289,13 +307,23 @@ def run_clock(resize_pipe):
         now = time.localtime()
         if shown_time != (now.tm_hour, now.tm_min):
             shown_time = (now.tm_hour, now.tm_min)
-            show_image(draw_clock(face, layout["size"], *shown_time), slot, layout)
-            slot = 3 - slot
+            write("".join(render_clock(face, layout, *shown_time)))
         if quit_requested(resize_pipe, min(MAX_WAIT, 60 - time.time() % 60)):
             return
 
 
+def draw_once(top, left, rows, columns):
+    allow_images()
+    layout = fit_clock(top, left, rows, columns)
+    now = time.localtime()
+    print(*render_clock(draw_face(layout["size"]), layout, now.tm_hour, now.tm_min), sep="\n")
+
+
 def main():
+    if sys.argv[1:2] == ["--draw"]:
+        draw_once(*map(int, sys.argv[2:]))
+        return
+
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         sys.exit("analogue-clock needs a terminal")
 
@@ -308,9 +336,7 @@ def main():
 
     terminal_settings = termios.tcgetattr(sys.stdin)
     try:
-        if IN_TMUX:
-            # `all` keeps the image current while another window is in front.
-            tmux("set", "-p", "-t", os.environ["TMUX_PANE"], "allow-passthrough", "all")
+        allow_images()
         tty.setraw(sys.stdin)
         write("\x1b[?1049h\x1b[?25l")
         run_clock(resize_pipe)
