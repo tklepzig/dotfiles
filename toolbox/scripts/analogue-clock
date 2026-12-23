@@ -79,7 +79,7 @@ def palette_to_rgb(index):
 
 
 def theme_colour(name, fallback):
-    """tmux.conf exports theme colours to the environment as e.g. `colour32`."""
+    """Theme colours are exported as `32` by the shell and as `colour32` by tmux."""
     digits = os.environ.get(name, "").removeprefix("colour")
     return palette_to_rgb(int(digits) if digits.isdigit() else fallback)
 

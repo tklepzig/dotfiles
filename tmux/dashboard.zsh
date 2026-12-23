@@ -35,7 +35,7 @@ forecast_cache="/tmp/tmux_dashboard_forecast"
 forecast_ttl=600       # 10 min — j1 provides both current + forecast
 widget_refresh_interval=15
 
-clock_command="${0:A:h}/analogue-clock"
+clock_command="${0:A:h:h}/toolbox/scripts/analogue-clock"
 
 # ── Layout ──────────────────────────────────────────────────────────────
 wide_breakpoint=110    # cols ≥ this → 3-column layout; below → centered stack

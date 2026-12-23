@@ -1,3 +1,8 @@
+[analogue-clock]
+help = '''
+Shows an analogue clock that fills the terminal, quit with q or Esc
+Needs kitty or another terminal that supports its graphics protocol'''
+
 [battery-monitor]
 help = '''
 If battery level is lower than 16, plays an alert noise
