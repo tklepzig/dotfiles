@@ -23,6 +23,8 @@ BYTES_PER_PIXEL = 4
 CHUNK_SIZE = 4096
 CLOCK_TO_SCREEN = 0.9
 FALLBACK_CELL_SIZE = (10, 20)
+# Timeouts stand still during suspend, so a short one corrects the time soon after waking up.
+MAX_WAIT = 5
 QUIT_KEYS = (b"q", b"\x1b", b"\x03")
 
 IN_TMUX = "TMUX" in os.environ
@@ -79,7 +81,7 @@ def theme_colour(name, fallback):
 
 RING_COLOUR = theme_colour("primaryText", 32)
 HAND_COLOUR = theme_colour("statusDateTimeFg", 250)
-SECOND_COLOUR = theme_colour("accentText", 208)
+ACCENT_COLOUR = theme_colour("accentText", 208)
 
 
 # ── Drawing ────────────────────────────────────────────────────────────────
@@ -186,17 +188,11 @@ def draw_face(size):
     return pixels
 
 
-def add_hour_and_minute(face, size, hour, minute):
+def draw_clock(face, size, hour, minute):
     pixels = bytearray(face)
     draw_radial(pixels, size, (hour % 12 + minute / 60) / 12, -0.08, 0.5, 0.02, HAND_COLOUR)
-    draw_radial(pixels, size, minute / 60, -0.08, 0.76, 0.013, HAND_COLOUR)
-    return pixels
-
-
-def add_second(dial, size, second):
-    pixels = bytearray(dial)
-    draw_radial(pixels, size, second / 60, -0.16, 0.8, 0.005, SECOND_COLOUR)
-    draw_radial(pixels, size, 0, 0, 0, 0.035, SECOND_COLOUR)
+    draw_radial(pixels, size, minute / 60, -0.08, 0.76, 0.013, ACCENT_COLOUR)
+    draw_radial(pixels, size, 0, 0, 0, 0.035, ACCENT_COLOUR)
     return pixels
 
 
@@ -283,20 +279,19 @@ def quit_requested(resize_pipe, timeout):
 
 
 def run_clock(resize_pipe):
-    layout, face, dial, dial_time, slot = None, None, None, None, 1
+    layout, face, shown_time, slot = None, None, None, 1
     while True:
         current_layout = measure_layout()
         if current_layout != layout:
-            layout = current_layout
-            face, dial_time = draw_face(layout["size"]), None
+            layout, shown_time = current_layout, None
+            face = draw_face(layout["size"])
             write("\x1b[2J")
         now = time.localtime()
-        if dial_time != (now.tm_hour, now.tm_min):
-            dial_time = (now.tm_hour, now.tm_min)
-            dial = add_hour_and_minute(face, layout["size"], *dial_time)
-        show_image(add_second(dial, layout["size"], now.tm_sec), slot, layout)
-        slot = 3 - slot
-        if quit_requested(resize_pipe, 1 - time.time() % 1):
+        if shown_time != (now.tm_hour, now.tm_min):
+            shown_time = (now.tm_hour, now.tm_min)
+            show_image(draw_clock(face, layout["size"], *shown_time), slot, layout)
+            slot = 3 - slot
+        if quit_requested(resize_pipe, min(MAX_WAIT, 60 - time.time() % 60)):
             return
 
 
