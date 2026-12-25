@@ -7,7 +7,7 @@ dotfilesBranch=${DOTFILES_BRANCH:-"master"}
 # matching clone URL from $DOTFILES_CLONE_URL, which it inherits from here.
 dotfilesSetupUrl=${DOTFILES_SETUP_URL:-"https://raw.githubusercontent.com/$dotfilesRepo/$dotfilesBranch/setup.py"}
 
-alias mkcd='function __mkcd() { mkdir "$1"; cd "$1"; unset -f __mkcd; }; __mkcd'
+alias mkcd='function __mkcd() { mkdir -p "$1" && cd "$1"; unset -f __mkcd; }; __mkcd'
 
 if isOS darwin
 then
