@@ -1,0 +1,4 @@
+#compdef mkcd
+
+# Not cd's own completer: that also offers cdpath entries, which mkcd would create in $PWD
+_files -/
