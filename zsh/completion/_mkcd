@@ -1,4 +1,6 @@
 #compdef mkcd
 
-# Not cd's own completer: that also offers cdpath entries, which mkcd would create in $PWD
-_files -/
+# Not cd's own completer: that also offers cdpath entries, which mkcd would create in $PWD.
+# Not _files -/ or _directories: both fall back to files when no directory matches.
+local expl
+_wanted directories expl directory _path_files -/
