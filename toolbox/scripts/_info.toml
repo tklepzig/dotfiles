@@ -241,6 +241,11 @@ help = "Sync current dotfiles with drive"
 [[sync-with-drive.args]]
 name = "path/to/drive"
 
+[tmux-close-idle]
+help = '''
+Close all tmux panes, across all sessions, that sit at a shell prompt with nothing running. Lists them and asks first.
+The current pane and panes with suspended or background jobs stay open. Sessions whose panes are all idle are closed too.'''
+
 [tmux-overview]
 help = "Show all tmux sessions and windows with git branch, dirty status, and worktree indicator"
 

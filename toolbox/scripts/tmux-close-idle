@@ -1,0 +1,28 @@
+#!/usr/bin/env zsh
+
+idle_panes() {
+  tmux list-panes -a -F '#{pane_id} #{pane_pid} #{?pane_start_command,1,0} #{pane_current_command} #S:#I.#P' |
+    while read -r pane_id shell_pid has_start_command pane_command location; do
+      [[ "$pane_id" == "$TMUX_PANE" ]] && continue
+      # Panes started with a command (e.g. the dashboard) can report zsh while their script runs
+      [[ "$has_start_command" == 0 && "$pane_command" == (zsh|bash) ]] || continue
+      # Suspended and background jobs are children of a shell that otherwise looks idle
+      pgrep -P "$shell_pid" > /dev/null && continue
+      print -r -- "$pane_id $location"
+    done
+}
+
+panes=("${(@f)$(idle_panes)}")
+
+if [[ -z "$panes[1]" ]]; then
+  print "No idle panes."
+  exit 0
+fi
+
+print -rl -- "Idle panes:" "${(@)panes#* }"
+read -q "?Close ${#panes} pane(s)? (y/n) " || { print; exit 1; }
+print
+
+for pane in "${panes[@]}"; do
+  tmux kill-pane -t "${pane%% *}"
+done
