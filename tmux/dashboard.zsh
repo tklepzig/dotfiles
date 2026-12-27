@@ -180,7 +180,7 @@ center_col() {
 # ── Widget data readers (raw scripts emit `state\nvalue`) ───────────────
 BATTERY_STATE=''  BATTERY_VALUE=''
 FREESPACE_STATE='' FREESPACE_VALUE=''
-WIFI_STATE=''     WIFI_VALUE=''
+WIFI_STATE=''
 NETWORK_LABEL=''
 MEDIA_STATE=''    MEDIA_TITLE=''
 CPUTEMP_STATE=''  CPUTEMP_VALUE=''
@@ -209,10 +209,9 @@ read_widget_data() {
 
     if [[ -f "$HOME/.dotfiles/tmux/wifi-signal.$OS.zsh" ]]; then
         local wout
-        # Non-zero exit = RSSI momentarily unavailable; keep the previous values.
+        # Non-zero exit = RSSI momentarily unavailable; keep the previous state.
         if wout=$("$HOME/.dotfiles/tmux/wifi-signal.$OS.zsh" 2>/dev/null); then
             WIFI_STATE=$(sed -n 1p <<< "$wout")
-            WIFI_VALUE=$(sed -n 2p <<< "$wout")
         fi
     fi
 
@@ -262,10 +261,10 @@ media_icon() {
 wifi_bars() {
     case "$WIFI_STATE" in
         excellent) printf '%s' '▂▄▆█' ;;
-        good)      printf '%s' '▂▄▆ ' ;;
-        fair)      printf '%s' '▂▄   ' ;;
-        weak)      printf '%s' '▂    ' ;;
-        *)         printf '%s' 'x    ' ;;
+        good)      printf '%s' '▂▄▆' ;;
+        fair)      printf '%s' '▂▄' ;;
+        weak)      printf '%s' '▂' ;;
+        *)         printf '%s' 'x' ;;
     esac
 }
 
@@ -380,7 +379,7 @@ render() {
     local date_str date_colored current rest line wline fl clear_prefix
     local cur_code cur_temp cur_feels cur_humidity cur_wind cur_wind_dir cur_icon knots
     local date_part max_part min_part code_part rain_part wind_part wind_dir_part icon day_label
-    local wifi_extra top_cell bot_cell forecast_top_line forecast_bot_line
+    local top_cell bot_cell forecast_top_line forecast_bot_line
     local media_title media_line
     local -i media_budget
     local -a weather_lines system_lines forecast_top forecast_bot forecast_cw all_rows
@@ -501,9 +500,8 @@ render() {
         system_lines+=("$(ansi $label_color)CPU $(reset)$(ansi $(cputemp_value_color))${CPUTEMP_VALUE}°C$(reset)")
     fi
     if [[ -n "$WIFI_STATE" ]]; then
-        wifi_extra=''
-        [[ "$WIFI_STATE" != "disconnected" && -n "$WIFI_VALUE" ]] && wifi_extra=" ${WIFI_VALUE}%"
-        system_lines+=("$(ansi $label_color)Wi-Fi $(reset)$(ansi $(wifi_value_color))$(wifi_bars)${wifi_extra}$(reset)")
+        # Bars only: a percentage here is easily mistaken for the battery's.
+        system_lines+=("$(ansi $label_color)Wi-Fi $(reset)$(ansi $(wifi_value_color))$(wifi_bars)$(reset)")
     fi
     if [[ -n "$BATTERY_VALUE" ]]; then
         system_lines+=("$(ansi $label_color)Bat $(reset)$(ansi $(battery_value_color))${BATTERY_VALUE}% ${BATTERY_STATE}$(reset)")
