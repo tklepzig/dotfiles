@@ -1,0 +1,401 @@
+# keys: as written in the config, {1-9} is a range. table: tmux key table, default prefix.
+# modes: vim modes, default "n". scope: vim, filetype or file name for buffer-local keys.
+# hidden: counts for --check, but isn't printed.
+
+[[sheet]]
+app = "tmux"
+title = "tmux"
+legend = "C-a is the prefix: press it, release, then the key. Keys without it work directly."
+
+[[sheet]]
+app = "vim"
+title = "Vim / Neovim"
+legend = "␣ is Space, the leader. Normal mode unless noted. Plugin keys only exist in Neovim."
+
+# --- tmux ---
+
+[[section]]
+app = "tmux"
+title = "Panes"
+entries = [
+  { keys = ["v"], does = "Split side by side, same directory" },
+  { keys = ["s"], does = "Split top / bottom, same directory" },
+  { keys = ["C-h", "C-j", "C-k", "C-l"], table = "root", does = "Go left / down / up / right, also across vim splits" },
+  { keys = ["C-s"], table = "root", does = "Zoom the pane, or unzoom it" },
+  { keys = ["-"], does = "Last pane" },
+  { keys = ["q"], does = "Show pane numbers, press one to go there" },
+  { keys = ["o"], does = "Pick a pane from all sessions, with preview" },
+  { keys = ["H", "J", "K", "L"], does = "Resize left / down / up / right, repeatable" },
+  { keys = ["<", ">"], does = "Swap with previous / next pane, repeatable" },
+  { keys = ["="], does = "Spread panes evenly" },
+  { keys = ["#"], does = "Layout with one main pane on the left" },
+  { keys = ["!"], does = "Move the pane to a new window" },
+  { keys = ['"'], does = "Move the pane into the last window" },
+  { keys = ["."], does = "Name the pane" },
+  { keys = ["T"], does = "Show / hide pane titles" },
+  { keys = ["E"], does = "Save the pane's scrollback to a file in its directory" },
+]
+
+[[section]]
+app = "tmux"
+title = "Windows"
+entries = [
+  { keys = ["c"], does = "New window at the end" },
+  { keys = ["n"], does = "New window next to this one, same directory" },
+  { keys = ["C-y"], table = "root", does = "Last window" },
+  { keys = ["Left", "Right"], does = "Previous / next window" },
+  { keys = ["w"], does = "Pick a window" },
+  { keys = ["b"], does = "Go to the first window with a bell" },
+  { keys = ["S"], does = "Swap with another window, asks for its number" },
+]
+
+[[section]]
+app = "tmux"
+title = "Sessions"
+entries = [
+  { keys = ["C"], does = "New session" },
+  { keys = ["j"], does = "Pick a session" },
+  { keys = ["y"], does = "Last session" },
+  { keys = ["a", "A"], does = "Next / previous session" },
+]
+
+[[section]]
+app = "tmux"
+title = "Copy and paste"
+entries = [
+  { keys = ["i", "Tab"], does = "Enter copy mode" },
+  { keys = ["p"], does = "Paste from the system clipboard" },
+]
+
+[[section]]
+app = "tmux"
+title = "In copy mode"
+table = "copy-mode-vi"
+entries = [
+  { keys = ["v"], does = "Start selecting" },
+  { keys = ["r"], does = "Switch between block and line selection" },
+  { keys = ["y"], does = "Copy to the system clipboard" },
+  { keys = ["J", "K"], does = "Scroll 3 lines down / up" },
+  { keys = ["C-h", "C-j", "C-k", "C-l"], does = "Go to the pane left / down / up / right" },
+  { keys = ["C-y"], does = "Last window" },
+  { keys = ["C-s"], does = "Zoom the pane, or unzoom it" },
+]
+
+[[section]]
+app = "tmux"
+title = "Tools"
+entries = [
+  { keys = ["G"], does = "GitHub inbox" },
+  { keys = ["B"], does = "Dashboard" },
+  { keys = ["u"], does = "SimpleEdit window for this directory" },
+  { keys = ["e"], does = "Blank screen, any key ends it" },
+]
+
+[[section]]
+app = "tmux"
+title = "Status bar"
+entries = [
+  { keys = ["F"], does = "Show / hide the status bar" },
+  { keys = ["M"], does = "Full / minimal status" },
+  { keys = ["V"], does = "All sessions / only the current one" },
+  { keys = ["W"], does = "Full / short window names" },
+  { keys = ["N"], does = "Notch mode on / off" },
+  { keys = ["Z"], does = "Low-power mode on / off" },
+]
+
+[[section]]
+app = "tmux"
+title = "tmux itself"
+entries = [
+  { keys = ["m"], does = "Enter manage mode" },
+  { keys = ["P"], does = "Passthrough on / off: direct keys go to the app" },
+  { keys = ["C-a"], does = "Send C-a to the app" },
+  { keys = ["r"], does = "Reload the config" },
+]
+
+[[section]]
+app = "tmux"
+title = "Manage mode"
+note = "Enter with C-a m. Stays active after each key, until a key that isn't listed."
+table = "manage_mode"
+entries = [
+  { keys = ["h", "j", "k", "l"], does = "Go left / down / up / right" },
+  { keys = ["H", "J", "K", "L"], does = "Resize left / down / up / right" },
+  { keys = ["<", ">"], does = "Swap with previous / next pane" },
+  { keys = ["-"], does = "Last pane" },
+  { keys = ["p"], does = "Show pane numbers" },
+  { keys = ["v", "s"], does = "Split side by side / top and bottom" },
+  { keys = ["z"], does = "Zoom the pane, or unzoom it" },
+  { keys = ["x"], does = "Close the pane, without asking" },
+  { keys = ["!"], does = "Move the pane to a new window" },
+  { keys = ['"'], does = "Move the pane into the last window" },
+  { keys = ["c"], does = "New window" },
+  { keys = ["{1-9}"], does = "Go to window 1–9" },
+  { keys = ["Tab"], does = "Last window" },
+  { keys = ["w"], does = "Pick a window" },
+  { keys = ["C"], does = "New session" },
+  { keys = ["(", ")"], does = "Previous / next session" },
+  { keys = ["i"], does = "Enter copy mode, ends manage mode" },
+]
+
+[[section]]
+app = "tmux"
+title = "Hidden"
+hidden = true
+table = "copy-mode-vi"
+entries = [
+  { keys = ["MouseDragEnd1Pane"], does = "Copy the mouse selection" },
+]
+
+# --- vim ---
+
+[[section]]
+app = "vim"
+title = "Files and buffers"
+entries = [
+  { keys = ["<leader>p"], does = "Find a file in the repo" },
+  { keys = ["<leader>P"], does = "Recent files" },
+  { keys = ["<leader>G"], does = "Changed files (git status)" },
+  { keys = ["<leader>b"], does = "Open buffers" },
+  { keys = ["<leader><Tab>"], does = "Buffer navigator" },
+  { keys = ["<leader>1"], does = "Last buffer" },
+  { keys = ["<leader>n"], does = "File tree, at the current file" },
+  { keys = ["<leader>e"], does = "Ranger, at the current file" },
+  { keys = ["<leader>s", "<leader>S"], does = "Save / save all" },
+  { keys = ["<leader>q"], does = "Unload the buffer" },
+  { keys = ["<leader>Q"], does = "Quit all" },
+  { keys = ["<leader>X"], does = "Quit all, dropping changes" },
+  { keys = ["<leader>W"], does = "Save session and files, then quit" },
+  { keys = ["<leader>m"], does = "New quick memo, or save the open one" },
+  { keys = ["<leader>M"], does = "Same, and commit and push it on save" },
+]
+
+[[section]]
+app = "vim"
+title = "File tree"
+scope = "nvim-lazy-plugins"
+entries = [
+  { keys = ["_"], does = "Make this folder the root" },
+  { keys = ["A"], does = "Full width / normal width" },
+]
+
+[[section]]
+app = "vim"
+title = "Search"
+entries = [
+  { keys = ["<leader>f"], does = "Search the project, asks for the text" },
+  { keys = ["<leader>f"], modes = "v", does = "Search the project for the selection" },
+  { keys = ["<leader>F"], does = "Search the project for the word under the cursor" },
+  { keys = ["<leader>B"], does = "Search lines in this buffer" },
+  { keys = ["//"], modes = "v", does = "Search this buffer for the selection" },
+  { keys = ["<leader><BS>"], does = "Clear search highlighting" },
+  { keys = ["<leader>/"], does = "Search history" },
+  { keys = ["<leader>:"], does = "Command history" },
+  { keys = ["<leader>;"], does = "All commands" },
+]
+
+[[section]]
+app = "vim"
+title = "Moving around"
+entries = [
+  { keys = ["H", "L"], modes = "nv", does = "Start / end of the line" },
+  { keys = ["J", "K"], modes = "nv", does = "Scroll 3 lines down / up" },
+  { keys = ["j", "k"], modes = "nv", does = "Down / up by screen line, real lines with a count" },
+  { keys = ["zj", "zk"], modes = "nv", does = "Next / previous line with the same indent" },
+  { keys = ["gp{", "gp[", "gp("], does = "Back to the enclosing bracket" },
+  { keys = ["<leader>-", "<leader>+"], does = "Back / forward in the jump list" },
+  { keys = ["gs", "gS"], does = "Next / previous spelling mistake" },
+  { keys = ["<leader>o"], does = "Outline of this file" },
+]
+
+[[section]]
+app = "vim"
+title = "Marks and registers"
+entries = [
+  { keys = [",{a-z}"], does = "Go to global mark A–Z" },
+  { keys = [",,"], does = "List global marks" },
+  { keys = ["''"], does = "List all marks" },
+  { keys = ['""'], does = "List registers" },
+  { keys = ["P"], modes = "v", does = "Paste the last yank, not the last delete" },
+]
+
+[[section]]
+app = "vim"
+title = "Editing"
+entries = [
+  { keys = ["jj"], modes = "it", does = "Leave the mode" },
+  { keys = ["<C-c>"], modes = "nvoi", does = "Escape" },
+  { keys = ["<Esc>"], modes = "t", does = "Leave terminal mode" },
+  { keys = ["M"], modes = "nv", does = "Join lines (vim's J)" },
+  { keys = ["Y"], modes = "nvo", does = "Yank to the end of the line" },
+  { keys = ["<BS>"], modes = "nv", does = "Run a macro, then its register" },
+  { keys = ["<BS><BS>"], modes = "nv", does = "Run the last macro again" },
+  { keys = ["<leader>u"], does = "Undo tree" },
+]
+
+[[section]]
+app = "vim"
+title = "Windows"
+entries = [
+  { keys = ["<leader>w"], does = "Same as C-w, e.g. ␣ w v splits" },
+  { keys = ["<leader>w<Tab>"], does = "Last window" },
+  { keys = ["<leader>wz", "<leader>wZ"], does = "Full height / width, or set it with a count" },
+  { keys = ["<leader>w#"], does = "Even sizes, this one 20% wider" },
+  { keys = ["<leader>wd"], does = "Diff the visible windows, or stop" },
+]
+
+[[section]]
+app = "vim"
+title = "Tabs"
+entries = [
+  { keys = ["gn", "<leader>wt"], does = "Open this buffer in a new tab" },
+  { keys = ["gc", "<leader>wQ"], does = "Close the tab" },
+  { keys = ["g{1-9}", "<leader>w{1-9}"], does = "Go to tab 1–9" },
+  { keys = ["<Tab>"], does = "Previous tab" },
+]
+
+[[section]]
+app = "vim"
+title = "Code"
+entries = [
+  { keys = ["gd"], does = "Go to definition" },
+  { keys = ["gy"], does = "Go to type definition" },
+  { keys = ["gi"], does = "Go to implementation" },
+  { keys = ["gr"], does = "References" },
+  { keys = ["<leader>i"], does = "Show documentation" },
+  { keys = ["<leader>J", "<leader>K"], does = "Next / previous diagnostic" },
+  { keys = ["<leader>."], does = "Fix the problem on this line" },
+  { keys = ["<leader>a"], modes = "nv", does = "Code actions for a motion or the selection" },
+  { keys = ["<leader>ac"], does = "Code actions" },
+  { keys = ["<leader>rr"], does = "Rename the symbol" },
+]
+
+[[section]]
+app = "vim"
+title = "Completion"
+entries = [
+  { keys = ["<C-x>"], modes = "i", does = "Open the completion list" },
+  { keys = ["<Down>", "<Up>"], modes = "i", does = "Next / previous suggestion" },
+  { keys = ["<Tab>", "<S-Tab>"], modes = "i", does = "Accept, or go to the next snippet field" },
+]
+
+[[section]]
+app = "vim"
+title = "Git"
+entries = [
+  { keys = ["<leader>gs"], does = "Status" },
+  { keys = ["<leader>gl"], does = "Log" },
+  { keys = ["<leader>gf"], does = "Log of this file" },
+  { keys = ["<leader>j", "<leader>k"], does = "Next / previous hunk" },
+  { keys = ["<leader>ghp"], does = "Preview the hunk" },
+  { keys = ["<leader>ghs"], modes = "nv", does = "Stage the hunk or selection" },
+]
+
+[[section]]
+app = "vim"
+title = "Git diff view"
+note = "The same key closes the view again."
+entries = [
+  { keys = ["<leader>gd"], does = "Uncommitted changes" },
+  { keys = ["<leader>gb"], does = "Branch against its base" },
+  { keys = ["<leader>gc"], does = "Branch commits, one at a time" },
+  { keys = ["<leader>gn"], does = "Last commits together, e.g. 3 ␣ gn" },
+  { keys = ["<leader>gN"], does = "Last commits, one at a time" },
+  { keys = ["<leader>gw"], does = "Ignore / show whitespace changes" },
+]
+
+[[section]]
+app = "vim"
+title = "Merge conflicts"
+entries = [
+  { keys = ["<leader>gr", "<leader>gmt"], does = "Open / close the merge tool" },
+  { keys = ["<leader>gmr", "<leader>gml"], does = "Prefer remote / local for all conflicts" },
+  { keys = ["<leader>gm2", "<leader>gm3"], does = "Layout with 2 / 3 windows" },
+  { keys = ["<S-Left>", "<S-Right>", "<S-Up>", "<S-Down>"], does = "In a diff: move the change that way" },
+  { keys = ["cx", "cX"], does = "Next / previous conflict" },
+]
+
+[[section]]
+app = "vim"
+title = "Tests"
+entries = [
+  { keys = ["<leader>tn"], does = "Save, run the nearest test" },
+  { keys = ["<leader>tf"], does = "Save, run this file's tests" },
+  { keys = ["<leader>tl"], does = "Save, run the last tests again" },
+  { keys = ["<leader>tv"], does = "Go to the last test file" },
+  { keys = ["<leader>tz"], does = "Zoom the test pane" },
+]
+
+[[section]]
+app = "vim"
+title = "Running commands"
+entries = [
+  { keys = ["<leader>,", "<leader>vp"], does = "Run a command in a tmux pane" },
+  { keys = ["<leader>vl"], does = "Run the last command again" },
+  { keys = ["<leader>vi"], does = "Go to that pane, in copy mode" },
+  { keys = ["<leader>vz"], does = "Zoom that pane" },
+  { keys = ["<leader>vZ"], does = "Zoom that pane, in copy mode" },
+  { keys = ["<leader>$"], does = "Open a terminal" },
+  { keys = ["<leader>!"], modes = "nv", does = "Run the line or selection in the shell" },
+]
+
+[[section]]
+app = "vim"
+title = "Working on the vim config"
+entries = [
+  { keys = ["<leader>dr"], modes = "nv", does = "Source the file or selection" },
+  { keys = ["<leader>ds"], does = "Show the syntax group in the status line" },
+]
+
+[[section]]
+app = "vim"
+title = "Presenting"
+note = "While :Present is running."
+scope = "present"
+entries = [
+  { keys = ["n", "l", "<Right>"], does = "Next slide" },
+  { keys = ["p", "h", "<Left>"], does = "Previous slide" },
+  { keys = ["{1-9}"], does = "Go to slide 1–9" },
+  { keys = ["j", "k"], does = "Down / up by screen line" },
+  { keys = ["q"], does = "Quit" },
+]
+
+[[section]]
+app = "vim"
+title = "Only in certain buffers"
+entries = [
+  { keys = ["<leader>2"], scope = "ruby", does = "Ruby: switch between code and spec" },
+  { keys = ["<leader>t"], scope = "vimspec", does = "Vimspec: run the specs" },
+  { keys = ["<leader>c"], scope = "aichat", modes = "nv", does = "AI chat: send" },
+  { keys = ["<leader>m"], scope = "aichat", does = "AI chat: keep as a quick memo" },
+  { keys = ["q"], scope = "claude-code", does = "Claude overview: close" },
+]
+
+[[section]]
+app = "vim"
+title = "Hidden: Copilot chat keys, not mapped because the plugin expects { normal, insert } tables"
+hidden = true
+scope = "nvim-lazy-plugins"
+entries = [
+  { keys = ["<C-x>"], does = "Complete" },
+  { keys = ["<leader>ca"], does = "Accept the suggested change" },
+  { keys = ["<leader>cr"], does = "Reset the chat" },
+]
+
+[[section]]
+app = "vim"
+title = "Hidden: arrow keys are off, popup menu keys"
+hidden = true
+entries = [
+  { keys = ["<Left>", "<Right>"], modes = "i", does = "Nothing" },
+  { keys = ["<CR>", "<PageUp>", "<PageDown>"], modes = "i", does = "Accept or page through the built-in popup menu" },
+]
+
+[[section]]
+app = "vim"
+title = "Hidden: :Write mode"
+hidden = true
+scope = "vimrc"
+entries = [
+  { keys = ["j", "k"], does = "Down / up by screen line" },
+]

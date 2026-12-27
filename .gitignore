@@ -5,3 +5,4 @@ delta.theme.gitconfig
 .claude/settings.local.json
 __pycache__/
 toolbox/scripts/info.d/
+cheatsheet/keybindings.pdf
