@@ -46,7 +46,7 @@ entries = [
   { keys = ["Left", "Right"], does = "Previous / next window" },
   { keys = ["w"], does = "Pick a window" },
   { keys = ["b"], does = "Go to the first window with a bell" },
-  { keys = ["S"], does = "Swap with another window, asks for its number" },
+  { keys = ["S"], does = "Swap with another window, fuzzy-picked from all sessions" },
 ]
 
 [[section]]

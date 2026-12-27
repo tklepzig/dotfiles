@@ -1,0 +1,14 @@
+#!/bin/sh
+# Fuzzy-pick a window from any session via fzf and swap the current window with it.
+# Intended to be run inside a tmux popup (display-popup -E).
+
+current_window=$(tmux display-message -p '#{window_id}')
+
+# The hidden first column is the window id, which stays unambiguous and shell-safe as a target
+selected=$(
+    tmux list-windows -a -F '#{window_id} #{session_name}:#{window_index}: #{?#{window_name},#{window_name},#{b:pane_current_path}}' \
+        | grep -v "^${current_window} " \
+        | fzf --prompt='Swap with> ' --reverse --no-info --no-mouse --with-nth=2..
+)
+
+[ -n "$selected" ] && tmux swap-window -d -s "$current_window" -t "${selected%% *}"
