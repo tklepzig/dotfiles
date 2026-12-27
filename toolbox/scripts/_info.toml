@@ -262,6 +262,7 @@ Manage and open tmux sessions for active workspaces. Called via the `ws` alias.
 Config: ~/.dotfiles-local/open-workspaces (INI-style: [session-name] sections with paths below)
 Git repos get one window per worktree; plain dirs get a single window.
 open:    (default) open tmux sessions for all configured workspaces
+         inside tmux you stay in the current session; outside, it attaches to the first one
 add [-s <session>] [<path>]:
          add current directory (or given path) to the config.
          -s/--session groups the path into a named session; omit to auto-name from the repo/dir.

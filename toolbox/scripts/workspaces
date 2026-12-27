@@ -172,11 +172,7 @@ when nil, 'open'
 
   abort 'No valid workspace directories found.' unless first_session_name
 
-  if ENV['TMUX']
-    exec('tmux', 'switch-client', '-t', first_session_name)
-  else
-    exec('tmux', 'attach', '-t', first_session_name)
-  end
+  exec('tmux', 'attach', '-t', first_session_name) unless ENV['TMUX']
 
 when 'add'
   args = ARGV[1..]
