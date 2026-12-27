@@ -7,9 +7,12 @@ tab=$(printf '\t')
 # A non-whitespace separator, so read keeps empty fields such as an unset window name
 separator=$(printf '\037')
 
+# Set only when running in a modal floating pane, empty in a popup
+own_pane=$(tmux list-panes -a -f "#{&&:#{pane_modal_flag},#{==:#{pane_tty},$(tty)}}" -F '#{pane_id}')
+
 # The hidden first column is the pane id, which stays unambiguous and shell-safe as a target
 selected=$(
-    tmux list-panes -a -F "#{pane_id}${separator}#{session_name}:#{window_index}.#{pane_index}${separator}#{pane_current_path}${separator}#{window_name}${separator}#{@sshTarget}${separator}#{pane_current_command}" \
+    tmux list-panes -a -f "#{!=:#{pane_id},${own_pane}}" -F "#{pane_id}${separator}#{session_name}:#{window_index}.#{pane_index}${separator}#{pane_current_path}${separator}#{window_name}${separator}#{@sshTarget}${separator}#{pane_current_command}" \
         | while IFS="$separator" read -r pane_id target path name ssh_target command; do
             printf '%s\t%s\t%s\t%s\n' "$pane_id" "$target" "$("$path_or_name" "$path" "$name" full "$ssh_target")" "$command"
         done \
@@ -22,4 +25,11 @@ selected=$(
 
 pane=${selected%% *}
 
-[ -n "$pane" ] && tmux switch-client -t "$pane" \; select-window -t "$pane" \; select-pane -t "$pane"
+[ -n "$pane" ] || exit 0
+
+# A modal pane keeps the focus, so it has to be gone before another pane in its window can be selected
+if [ -n "$own_pane" ]; then
+    tmux kill-pane -t "$own_pane" \; switch-client -t "$pane" \; select-window -t "$pane" \; select-pane -t "$pane"
+else
+    tmux switch-client -t "$pane" \; select-window -t "$pane" \; select-pane -t "$pane"
+fi
