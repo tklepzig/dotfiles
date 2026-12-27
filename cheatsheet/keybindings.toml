@@ -76,6 +76,7 @@ entries = [
   { keys = ["r"], does = "Switch between block and line selection" },
   { keys = ["y"], does = "Copy to the system clipboard" },
   { keys = ["J", "K"], does = "Scroll 3 lines down / up" },
+  { keys = ["C-p", "C-n"], does = "Previous / next shell prompt" },
   { keys = ["C-h", "C-j", "C-k", "C-l"], does = "Go to the pane left / down / up / right" },
   { keys = ["C-y"], does = "Last window" },
   { keys = ["C-s"], does = "Zoom the pane, or unzoom it" },

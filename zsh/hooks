@@ -136,7 +136,10 @@ precmd() {
     local inVimOrPrefix="$primary$prefix$reset "
   fi
 
-  PROMPT="$greyTile\$elapsedTime$reset\$lastExitCodeString$reset$nl$nl$repoInfoOrUser$secondary$path$nl\$viCmdIndicator$inVimOrPrefix"
+  # Invisible OSC 133 mark, lets tmux jump between prompts in copy mode
+  local promptMark=$'%{\e]133;A\a%}'
+
+  PROMPT="$greyTile\$elapsedTime$reset\$lastExitCodeString$reset$nl$nl$repoInfoOrUser$secondary$path$nl\$viCmdIndicator$promptMark$inVimOrPrefix"
 }
 
 upstreamIndicator() 
