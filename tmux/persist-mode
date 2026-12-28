@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 
 modes_dir="$HOME/.dotfiles-local/tmux-modes"
-persisted_vars=(statusMode sessionListMode windowMode)
+persisted_vars=(statusMode sessionListMode windowMode multiLineMode)
 
 command="$1"
 

@@ -100,7 +100,7 @@ entries = [
   { keys = ["M"], does = "Full / minimal status" },
   { keys = ["V"], does = "All sessions / only the current one" },
   { keys = ["W"], does = "Full / short window names" },
-  { keys = ["N"], does = "Notch mode on / off" },
+  { keys = ["R"], does = "Multi-line mode on / off: media and widgets above windows and sessions" },
   { keys = ["Z"], does = "Low-power mode on / off" },
 ]
 
