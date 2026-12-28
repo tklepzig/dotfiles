@@ -23,4 +23,5 @@ else
     icon=""
 fi
 
-echo "#[fg=$secondaryText] $icon $title#[default]"
+# tmux expands # sequences in the output, so a literal # has to be doubled
+echo "#[fg=$secondaryText] $icon ${title//\#/##}#[default]"
