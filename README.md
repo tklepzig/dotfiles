@@ -226,7 +226,17 @@ For changes that should only apply to one machine and not be committed:
 | ----------------- | ------------------------------------------------------------------------- |
 | vim plugins       | `~/.dotfiles-local/plugins.vim` (vim-plug format, sourced at startup)     |
 | neovim plugins    | `~/.dotfiles-local/lazy-plugins.lua` (lazy.nvim specs, loaded at startup) |
+| tmux status line  | `~/.dotfiles-local/tmux-status.conf` (sourced just before `status.conf`)  |
 | post-install hook | `~/.dotfiles-local/post-install` (shell script, run by `setup.py`)        |
+
+`tmux-status.conf` can override the variables used by `tmux/status.conf`. For
+example, to disable the GitHub tile on a machine:
+
+```tmux
+ghInbox=""
+```
+
+Reload with `C-a r` afterwards.
 
 ## Toolbox
 
